@@ -6,7 +6,9 @@ export function makeSound() {
     if (ac) { ac.resume(); return }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     ac = new C(); master = ac.createGain(); master.gain.value = 0;
-    const press = ac.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 5; master.connect(press); press.connect(ac.destination);
+    const press = ac.createDynamicsCompressor(); press.threshold.value = -16; press.ratio.value = 5; master.connect(press);
+    // a soft ceiling, so the blast never clips: untouched below .8, bent to stay under 1 above it
+    const half = ac.createGain(), top = ac.createWaveShaper(); half.gain.value = .5; top.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 512 - 2, m = Math.abs(x); return m < .8 ? x : Math.sign(x) * (.8 + .19 * Math.tanh((m - .8) / .19)) }); press.connect(half); half.connect(top); top.connect(ac.destination);
     const len = ac.sampleRate * 4, ir = ac.createBuffer(2, len, ac.sampleRate);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6) }
     const room = ac.createConvolver(); room.buffer = ir; wet = ac.createGain(); wet.gain.value = .55; wet.connect(room); air = ac.createGain(); room.connect(air); air.connect(master);
@@ -55,11 +57,17 @@ export function makeSound() {
     m.connect(mg); mg.connect(o.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + .006); g.gain.exponentialRampToValueAtTime(.0004, t + 1.7);
     o.connect(g); g.connect(master); g.connect(wet); o.start(t); m.start(t); o.stop(t + 1.8); m.stop(t + 1.8);
   }
+  // one step of a light round a clock: dry and quiet, so sixty-four of them can pass in a second
+  function tick(step, loud = .07) {
+    if (!ac || !level) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = 330 * Math.pow(2, scale[((step % 5) + 5) % 5] / 12);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + .003); g.gain.exponentialRampToValueAtTime(.0004, t + .16); o.connect(g); g.connect(master); g.connect(wet); o.start(t); o.stop(t + .18);
+  }
+  const chord = (steps, loud = .12, gap = 70) => steps.forEach((s, i) => setTimeout(() => pluck(s, loud), i * gap));
   function crash() {
     if (!ac || !level) return; const t = ac.currentTime, n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * 1.4, ac.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() < .02 ? Math.random() * 2 - 1 : (Math.random() - .5) * .12) * Math.pow(1 - i / d.length, 3);
     n.buffer = b; const f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'highpass'; f.frequency.value = 2400; g.gain.value = .5; n.connect(f); f.connect(g); g.connect(master); g.connect(wet); n.start(t);
     for (let i = 0; i < 7; i++) setTimeout(() => pluck(14 + (Math.random() * 9 | 0), .05, 3.9), i * 55);
   }
-  return { start, voice, mute, mood, pluck, crash, tension, hush, thump, boom, get on() { return level > 0 } };
+  return { start, voice, mute, mood, pluck, tick, chord, crash, tension, hush, thump, boom, get on() { return level > 0 } };
 }

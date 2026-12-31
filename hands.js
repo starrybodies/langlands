@@ -1,4 +1,5 @@
 // Direct manipulation. What you grab stays under your finger; what you let go of keeps its momentum.
+import { HOME, after, slideTo, nearer, homeward } from './view.js';
 const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // slide the hyperbolic disc by a: (w + a) / (1 + conj(a) w)
@@ -8,11 +9,14 @@ export const carry = (w0, w1) => { const c = [w1[0] - w0[0], w1[1] - w0[1]], k =
 const soften = (v, from, room) => { const n = Math.hypot(...v); if (n <= from) return v; const k = (from + room * (1 - Math.exp(-(n - from) / room))) / n; return [v[0] * k, v[1] * k] };
 
 // mode(): 'glass' slides the disc, 'sky' drags the ground, 'free' orbits, 'none' ignores
-export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap, hover, press }) {
+// endless(): the glass is whole, so it can be pulled along for ever. Otherwise it gives a little and springs back.
+export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, endless, range, tap, hover, press }) {
   const on = new Map(), lean = [0, 0], push = [0, 0], cam = { yaw: 0, pitch: 0, roll: 0, zoom: 1, x: 0, y: 0, z: 0 }, v = { yaw: 0, pitch: 0, x: 0, y: 0 };
   const mouse = { x: 0, y: 0, cx: 0, cy: 0, in: false, sx: 0, sy: 0, moved: false }, hand = [0, 0, 0], rip = new Float32Array(12).fill(9);
   let grab = null, want = 1, anchor = null, trip = null, turn = 0;
-  const range = () => mode() === 'sky' ? [.018, 1.12] : [.55, 1.4];
+  const glass = { view: HOME, rel: HOME, hold: 0, phase: 0, rest: 99 }, sway = [0, 0], drift = [0, 0]; // which part of the endless plane is showing
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  function travel(from, phase, rel, motion) { const n = nearer(after(from, motion)); glass.view = n.view; glass.phase = wrap(phase - n.quarter * Math.PI / 2); glass.rel = after(rel, motion) }
   const mid = p => ({ x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }), gap = p => Math.max(12, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)), angle = p => Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x);
 
   function take() {
@@ -20,7 +24,9 @@ export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap
     if (!p.length || m === 'none') return;
     if (p.length > 1) { const c = mid(p); grab = { kind: 'pinch', d: gap(p), t: angle(p), zoom: cam.zoom, roll: cam.roll, at: m === 'sky' ? surface(c.x, c.y) : null }; return }
     const q = p[0]; q.px = q.x; q.py = q.y;
-    if (m === 'glass') { const h = plane(q.x, q.y); if (h && Math.hypot(h[0], h[1]) < .97) { grab = { kind: 'glass', w: slide([h[1], -h[0]], [-lean[0], -lean[1]]) }; return } }
+    if (m === 'glass') { const h = plane(q.x, q.y); if (h && Math.hypot(h[0], h[1]) < .97) {
+      const e = [h[1], -h[0]]; grab = { kind: 'glass', w: slide(e, [-lean[0], -lean[1]]) };
+      if (endless()) { if (!glass.hold) { glass.hold = 1; glass.rel = HOME } grab.at = grab.last = slide(e, [-sway[0], -sway[1]]); grab.view = glass.view; grab.rel = glass.rel; grab.phase = glass.phase; drift[0] = drift[1] = 0 } return } }
     const h = m === 'sky' && surface(q.x, q.y); grab = h ? { kind: 'pan', at: h } : { kind: 'orbit' };
   }
   function pan(dx, dy) { const a = aim(), h = rise(Math.hypot(a[0], a[1])); cam.x += dx; cam.y += dy; cam.z += rise(Math.hypot(a[0] + dx, a[1] + dy)) - h; a[0] += dx; a[1] += dy }
@@ -47,6 +53,14 @@ export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap
       if (Math.abs(cam.pitch) > .95) cam.pitch = mix(cam.pitch, .95 * Math.sign(cam.pitch), ease(6));
       if (back) for (const k of ['yaw', 'pitch', 'roll', 'x', 'y', 'z']) cam[k] *= Math.exp(-1.6 * dt);
     }
+    if (endless()) { // the glass coasts, forgets how it was held, and after a while finds its way home
+      if (grab?.view && p.length) glass.rest = 0; else {
+        glass.rest += dt; if (Math.hypot(...drift) > .004) { travel(glass.view, glass.phase, glass.rel, slideTo([-drift[0] * dt, -drift[1] * dt])); const f = Math.exp(-1.5 * dt); drift[0] *= f; drift[1] *= f; if (Math.hypot(...drift) > .06) glass.rest = 0 }
+        for (const i of [0, 1]) sway[i] = mix(sway[i], rest[i], ease(2.5));
+        if (glass.rest > 1.2) { const f = Math.exp(-2.4 * dt); glass.hold = glass.hold < .004 ? 0 : glass.hold * f; glass.phase = Math.abs(glass.phase) < .004 ? 0 : glass.phase * f }
+        if (glass.view !== HOME && (back || glass.rest > 9)) { const n = homeward(glass.view, ease(back ? 3 : .7)); glass.view = Math.hypot(n.view[1], n.view[2], n.view[3]) < .0015 ? HOME : n.view; glass.phase = wrap(glass.phase + n.quarter * Math.PI / 2) }
+      }
+    } else if (glass.view !== HOME) settleGlass();
     if (!(grab?.kind === 'glass' && p.length)) for (let n = 0; n < 2; n++) for (const i of [0, 1]) { push[i] += (7.3 * (rest[i] - lean[i]) - 3.7 * push[i]) * dt / 2; lean[i] += push[i] * dt / 2 } // a soft spring, slightly under-damped
 
     mouse.sx = mix(mouse.sx, mouse.in ? mouse.x : 0, ease(5)); mouse.sy = mix(mouse.sy, mouse.in ? mouse.y : 0, ease(5));
@@ -59,7 +73,12 @@ export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap
   function hold(dt) { // after the camera is placed: put the grabbed point exactly back under the finger
     if (!grab || !on.size) return false; const p = [...on.values()], c = p.length > 1 ? mid(p) : p[0], k = 1 - Math.exp(-28 * dt);
     if (grab.kind === 'glass') {
-      const h = plane(c.x, c.y); if (!h) return false; const a = soften(carry(grab.w, soften([h[1], -h[0]], .88, .09)), .6, .18);
+      const h = plane(c.x, c.y); if (!h) return false;
+      if (grab.view && endless()) {
+        const now = slide(soften([h[1], -h[0]], .9, .08), [-sway[0], -sway[1]]), step = carry(grab.last, now); travel(grab.view, grab.phase, grab.rel, slideTo(carry(now, grab.at))); grab.last = now;
+        for (const i of [0, 1]) drift[i] = clamp(mix(drift[i], step[i] / dt, k), -2.6, 2.6);
+      }
+      const a = soften(carry(grab.w, soften([h[1], -h[0]], .88, .09)), .6, .18);
       for (const i of [0, 1]) { push[i] = clamp(mix(push[i], (a[i] - lean[i]) / dt, k), -5, 5); lean[i] = a[i] } return false;
     }
     if (!grab.at) return false; const h = plane(c.x, c.y, grab.at[2]); if (!h) return false;
@@ -67,7 +86,8 @@ export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap
   }
   const ripple = (x, y, loud = 1) => { const [a, b] = soften([x, y], .8, .15); rip.set([a, b, 0, loud], turn * 4); turn = (turn + 1) % 3 };
   const fly = (to, s = 1.7) => { v.x = v.y = v.yaw = v.pitch = 0; anchor = null; trip = { t: 0, s, from: { ...cam }, to: { ...cam, yaw: 0, pitch: 0, roll: 0, ...to } } };
-  const reset = () => { Object.assign(cam, { yaw: 0, pitch: 0, roll: 0, zoom: 1, x: 0, y: 0, z: 0 }); v.x = v.y = v.yaw = v.pitch = 0; want = 1; anchor = trip = null };
+  function settleGlass() { glass.view = glass.rel = HOME; glass.hold = glass.phase = drift[0] = drift[1] = 0; if (grab?.view) grab.view = null }
+  const reset = () => { settleGlass(); Object.assign(cam, { yaw: 0, pitch: 0, roll: 0, zoom: 1, x: 0, y: 0, z: 0 }); v.x = v.y = v.yaw = v.pitch = 0; want = 1; anchor = trip = null };
 
   const see = e => { mouse.cx = e.clientX; mouse.cy = e.clientY; mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = 1 - e.clientY / innerHeight * 2; mouse.in = e.pointerType !== 'touch' };
   cv.addEventListener('pointerdown', e => { if (e.button > 0) return; see(e); cv.setPointerCapture(e.pointerId); on.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, last: e.timeStamp, alone: !on.size, far: false }); for (const q of on.values()) if (on.size > 1) q.alone = false; take(); cv.classList.add('held'); if (on.size === 1) press(e.clientX, e.clientY) });
@@ -75,7 +95,7 @@ export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap
   const drop = e => {
     const q = on.get(e.pointerId); if (!q) return; on.delete(e.pointerId);
     const quiet = e.timeStamp - q.last > 70, keep = { ...v }, spin = [...push]; // held still before letting go: no throw
-    if (on.size) take(); else { grab = null; cv.classList.remove('held'); if (quiet) { v.x = v.y = v.yaw = v.pitch = push[0] = push[1] = 0 } else { Object.assign(v, keep); push[0] = spin[0]; push[1] = spin[1] } }
+    if (on.size) take(); else { grab = null; cv.classList.remove('held'); if (quiet) { v.x = v.y = v.yaw = v.pitch = push[0] = push[1] = drift[0] = drift[1] = 0 } else { Object.assign(v, keep); push[0] = spin[0]; push[1] = spin[1] } }
     if (e.type === 'pointerup' && q.alone && !q.far && e.timeStamp - q.t0 < 350) tap(q.x, q.y, e.pointerType === 'touch');
   };
   for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, drop);
@@ -84,5 +104,5 @@ export function makeHands({ cv, mode, plane, surface, rise, aim, unit, home, tap
     const m = mode(); if (m === 'none') return; e.preventDefault(); see(e); trip = null; v.x = v.y = 0;
     const [lo, hi] = range(), d = e.deltaMode ? e.deltaY * 24 : e.deltaY; want = clamp(want * Math.exp(e.ctrlKey ? clamp(d, -40, 40) * .012 : clamp(d, -90, 90) * .0024), lo, hi); anchor = m === 'sky' ? surface(e.clientX, e.clientY) : null;
   }, { passive: false });
-  return { lean, push, cam, mouse, hand, rip, step, hold, ripple, fly, reset, get held() { return on.size > 0 }, get flying() { return !!trip } };
+  return { lean, push, glass, sway, drift, cam, mouse, hand, rip, step, hold, ripple, fly, reset, get held() { return on.size > 0 }, get flying() { return !!trip } };
 }

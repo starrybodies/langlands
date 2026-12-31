@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes on Every equation has a wave</title>
+<meta name="description" content="How a list of counts becomes a stained-glass window, what Langlands asked in 1967, and where to read more.">
+<meta name="theme-color" content="#020f0c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Euler;src:url(https://cdn.jsdelivr.net/npm/mathjax@2.7.9/fonts/HTML-CSS/Neo-Euler/woff/NeoEulerMathJax_Main-Regular.woff);font-display:swap}
+@font-face{font-family:Concrete;src:url(https://cdn.jsdelivr.net/npm/computer-modern@0.1.3/fonts/cmu-concrete-500-roman.woff2);font-display:swap}
+@font-face{font-family:Concrete;font-style:italic;src:url(https://cdn.jsdelivr.net/npm/computer-modern@0.1.3/fonts/cmu-concrete-500-italic.woff2);font-display:swap}
+:root{color-scheme:dark;--ground:#020f0c;--ink:#f1f7dc;--dim:#a3bfa8;--lime:#c8ff3d;--sun:#ffd76a;--math:Euler,Concrete,Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--ink);font:18px/1.6 Concrete,Georgia,serif;-webkit-text-size-adjust:100%}
+main{max-width:680px;margin:0 auto;padding:22px 20px 90px}
+a{color:var(--ink);text-underline-offset:4px;text-decoration-thickness:1px}a:hover{color:var(--lime)}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+.back{display:inline-block;padding:10px 0;font:22px/1.2 var(--math);color:var(--lime);text-decoration:none}
+h1{font:clamp(48px,9vw,84px)/1 var(--math);letter-spacing:-.03em;color:var(--lime);margin:34px 0 10px}
+h2{font:clamp(26px,4.4vw,34px)/1.15 var(--math);margin:58px 0 12px;text-wrap:balance}
+p{margin:0 0 16px;text-wrap:pretty}
+.lead{font:clamp(21px,3.2vw,25px)/1.35 var(--math);color:var(--sun);margin-bottom:0}
+.sum{font:clamp(20px,3.5vw,27px)/1.4 var(--math);color:var(--sun);margin:4px 0 20px}.one{white-space:nowrap}
+sub,sup{font-size:.66em;line-height:0}
+figure{margin:20px 0 22px;position:relative}
+figure img{display:block;width:100%;height:auto}
+figure b{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:var(--ink);color:#04130f;font:20px/30px var(--math);text-align:center;box-shadow:0 0 0 3px #020f0c99}
+ol{margin:0;padding:0;list-style:none;counter-reset:n}
+ol li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;margin:0 0 12px}
+ol li::before{content:counter(n);font:22px/1.3 var(--math);color:var(--lime)}
+table{border-collapse:collapse;width:100%;margin:8px 0 20px;font:21px/1.2 var(--math);font-variant-numeric:tabular-nums}
+th{font:italic 16px/1.3 Concrete,serif;color:var(--dim);font-weight:400;text-align:right;vertical-align:bottom;padding:0 0 8px 14px}
+td{text-align:right;padding:9px 0 9px 14px;border-top:1px solid #cfe8a433}
+th sup{font-style:normal}th:first-child,td:first-child{text-align:left;padding-left:0}td:nth-child(2){color:var(--sun)}td:nth-child(3){color:var(--lime)}
+.did{border-left:2px solid var(--lime);padding-left:16px}
+summary{cursor:pointer;color:var(--dim);font-style:italic;padding:8px 0}
+#check{display:block;white-space:pre;overflow-x:auto;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;color:#cfe8a4;background:#06231b;padding:16px 18px;margin:6px 0 0}
+ul{margin:0;padding:0;list-style:none}ul li{margin:0 0 12px}
+.math{color:#d3e2cb}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">← the film</a>
+<h1>Notes</h1>
+<p class="lead">What the film shows, and where to read more.</p>
+
+<h2>What is being counted?</h2>
+<p>Take the equation x<sup>3</sup> = x + 1 and a clock with five hours. On that clock eight o’clock is the same as three o’clock. Try every hour as x. With x = 2 the left side is 8, which lands on 3, and the right side is 3 as well. No other hour works, so the count for five is one.</p>
+<p>Now do the same on a clock for every prime number of hours: 2, 3, 5, 7, 11, 13 and so on. The counts go 0, 0, 1, 1, 1, 0, 1, 1, 2, 0, 0, 1, 0, 1, 0, 1, 3. Nothing in that list tells you what comes next. Prime clocks are enough. On a clock with 23&nbsp;×&nbsp;59&nbsp;hours every solution is a pair, one from each clock, so there are 2&nbsp;×&nbsp;3&nbsp;=&nbsp;6.</p>
+
+<h2>How do counts become a wave?</h2>
+<p>On average a count is one. Take one away from each count and you have the strength of one pure wave. The count for 59 is 3, so wave 59 has strength 2. Waves with other numbers get their strength from the primes that divide them. Added together, they make a single function:</p>
+<p class="sum">f(z) = q − q<sup>2</sup> − q<sup>3</sup> + q<sup>6</sup> + q<sup>8</sup> − q<sup>13</sup> − q<sup>16</sup> + …, <span class="one">q = e<sup>2πiz</sup></span></p>
+<p>The low tone under the film is the same sum. Each wave sets the strength of one overtone.</p>
+
+<h2>How do I read the glass?</h2>
+<figure>
+<img src="window.jpg" width="1000" height="1000" alt="The finished window: a disc of coloured cells with a dark eye at the top and the bottom, ringed by glowing filaments.">
+<b style="left:49.3%;top:20.6%">1</b><b style="left:49.3%;top:71%">2</b><b style="left:31.8%;top:45.4%">3</b><b style="left:26.4%;top:30%">4</b><b style="left:85.6%;top:25.4%">5</b><b style="left:79.6%;top:4.4%">6</b>
+</figure>
+<ol>
+<li><span>At the dark eye the wave dies away to nothing.</span></li>
+<li><span>This is the same eye again. Turn the window upside down and nothing changes.</span></li>
+<li><span>Colour follows the direction of the value at each spot. The dark lines mark equal steps in its size and its direction.</span></li>
+<li><span>Towards the rim the same pieces repeat for ever, smaller and smaller. The gold lines that appear when the glass rolls are the edges of one piece and its copies.</span></li>
+<li><span>Each filament is one solution, rooted at its hour, with zero at the top. A green light is the only solution on its clock. Red lights come in threes.</span></li>
+<li><span>The two gold lights belong to the clock with 23 hours, the only one with exactly two solutions. The number 23 also turns up in the product below.</span></li>
+</ol>
+
+<h2>What is the product that never mentions the equation?</h2>
+<p>The same function can be written another way:</p>
+<p class="sum"><span class="one">q (1 − q)(1 − q<sup>2</sup>)(1 − q<sup>3</sup>) …</span> <span class="one">× (1 − q<sup>23</sup>)(1 − q<sup>46</sup>)(1 − q<sup>69</sup>) …</span></p>
+<p>Multiply it out and look at the number in front of q<sup>59</sup>. It is 2, one less than the count on the clock with 59 hours. The same is true at every prime.</p>
+<p>It is also quick. Euler found that each half of the product keeps very few terms once it is multiplied out, so the number in front of q<sup>1,000,033</sup> takes 341 steps. The clock has 1,000,033 hours to try.</p>
+<table>
+<thead><tr><th>hours on the clock</th><th>solutions of x<sup>3</sup> = x + 1</th><th>number in the product</th></tr></thead>
+<tbody>
+<tr><td>2</td><td>0</td><td>−1</td></tr>
+<tr><td>5</td><td>1</td><td>0</td></tr>
+<tr><td>23</td><td>2</td><td>1</td></tr>
+<tr><td>59</td><td>3</td><td>2</td></tr>
+<tr><td>1,013</td><td>0</td><td>−1</td></tr>
+<tr><td>1,000,033</td><td>3</td><td>2</td></tr>
+</tbody>
+</table>
+<p class="did" id="did">Your browser can check this on the first 1,229 clocks in less than a second.</p>
+<details><summary>The code that checks it</summary>
+<script id="check">
+// multiply the product out, as far as q^10000
+const N = 10000, wave = new Int32Array(N + 1)
+wave[1] = 1
+const times = k => { for (let n = N; n > k; n--) wave[n] -= wave[n - k] }
+for (let k = 1; k <= N; k++) times(k)
+for (let k = 23; k <= N; k += 23) times(k)
+
+// try every hour on every prime clock, and compare
+let clocks = 0, hours = 0, wrong = 0
+for (let p = 2; p <= N; p++) {
+  let d = 2
+  while (d * d <= p && p % d) d++
+  if (d * d <= p) continue
+  let count = 0
+  for (let x = 0; x < p; x++) if ((x * x * x - x - 1) % p === 0) count++
+  clocks++
+  hours += p
+  if (count !== wave[p] + 1) wrong++
+}
+</script>
+</details>
+
+<h2>What did Langlands ask?</h2>
+<p>In January 1967 Robert Langlands, then thirty, sent André Weil seventeen handwritten pages. He asked whether counts like these always come from functions with this kind of symmetry. The question grew into what is now called the Langlands program.</p>
+<p>In the film’s sky there are 24,270 equations, and each lights up when a theorem covered its kind. Equations that start with x<sup>2</sup> or x<sup>3</sup> were settled before the letter. Langlands and Jerrold Tunnell settled x<sup>4</sup> by 1981, and James Arthur and Laurent Clozel settled equations like x<sup>7</sup> = 2 in 1989. In 1994 Andrew Wiles did it for a family of curves, and Fermat’s Last Theorem followed.</p>
+
+<h2>What happened on 29 December 2026?</h2>
+<p>An unsigned proof appeared on GitHub. Where a name would stand, it has two dates sixty years apart: “12/25/66–12/25/26”. It is written in Lean, a language that lets a computer check every step, and it runs to 18,164,373 lines. It covers every equation in the film’s sky and goes much further, as far as the Riemann hypothesis for this whole family of functions.</p>
+<p>Andrew Sutherland at MIT is running independent checks of it. By 30 December six of the eight had passed. The other two gave no verdict, because the proof was too large for the program, and none had found an error. The one thing a computer can’t judge is whether the definitions mean what their names say, and that takes human readers.</p>
+
+<h2>For mathematicians</h2>
+<p class="math">x<sup>3</sup> − x − 1 has discriminant −23 and Galois group S<sub>3</sub>. Its counts are N<sub>p</sub> = 1 + a<sub>p</sub>, where a<sub>p</sub> is the trace of Frobenius in the two-dimensional representation ρ, and f = η(z)η(23z) is the newform of weight 1 and level 23 with L(s, f) = L(s, ρ). The glass shows f on the upper half-plane mapped to a disc and weighted by √y, so its size is unchanged by Γ<sub>0</sub>(23) and by z → −1/(23z).</p>
+<p class="math">The 48 smaller windows are cubic fields of squarefree discriminant −D. A date d/m gives x<sup>3</sup> + dx = m, and its window belongs to the maximal order of that cubic algebra. When the equation has a rational root the form is an Eisenstein series.</p>
+<p class="math">“Every equation has a wave” stands for the strong Artin conjecture over ℚ. Each irreducible piece of the permutation representation on the roots comes from a cuspidal automorphic representation of GL<sub>n</sub> with the same L-function. Past the cubics that function usually needs a space of more than two dimensions, so the film draws those equations as points. A point’s petals are its counts at the first sixteen primes.</p>
+
+<h2>Read more</h2>
+<ul>
+<li><a href="https://publications.ias.edu/sites/default/files/letter-to-weil-1967-01-xx_rpl_0.pdf">Langlands’s letter to Weil</a> and <a href="https://publications.ias.edu/sites/default/files/covering-letter-ltw-hc_rpl.pdf">the note he sent with it</a>, at the Institute for Advanced Study</li>
+<li><a href="https://github.com/constantterm/gln">The unsigned proof</a> and <a href="https://math.mit.edu/~drew/gln/">who has checked it</a></li>
+<li>This wave in <a href="https://www.lmfdb.org/ModularForm/GL2/Q/holomorphic/23/1/b/a/">the L-functions and Modular Forms Database</a>, and its numbers in <a href="https://oeis.org/A030199">the Encyclopedia of Integer Sequences</a></li>
+<li>Henri Darmon, <a href="https://www.math.mcgill.ca/darmon/pub/Articles/Tributes/1.Wiles-Abel/notices.pdf">Andrew Wiles’s Marvelous Proof</a>, an introduction for readers with some mathematics</li>
+</ul>
+<p style="margin-top:48px"><a class="back" href="./">← the film</a></p>
+</main>
+<script>
+document.getElementById('did').textContent = `Your browser has just tried ${hours.toLocaleString('en-US')} hours on ${clocks.toLocaleString('en-US')} clocks and multiplied the product out as far as q to the power 10,000. ` + (wrong ? `The two disagreed on ${wrong} clocks.` : 'The two agreed on every clock.')
+</script>
+</body>
+</html>

@@ -22,23 +22,28 @@ float ring(vec2 p){float s=0.;for(int i=0;i<3;i++){float a=rip[i].z;if(a>4.)cont
 export const quadVS = head + `in vec2 p;out vec2 v;void main(){v=p;gl_Position=vec4(p,.9999,1);}`;
 
 // the wave itself, summed term by term. Output: log size, direction, speed of change.
+// D and N are lines in w that place this porthole on the endless plane (view.js). J and hold keep the pattern stiff while a hand moves it.
 export const fieldFS = head + common + `
-in vec2 v;out vec4 o;uniform sampler2D A;uniform float S;uniform int N;
+in vec2 v;out vec4 o;uniform sampler2D A;uniform float S,hold,phase,a0,fold,gain;uniform int N;uniform vec2 D0,D1,N0,N1;uniform vec4 J;
 void main(){
-  vec2 w=v;float r=length(w);if(r>.9935){w*=.9935/r;r=.9935;}
-  vec2 d=vec2(1.-w.x,-w.y);float d2=dot(d,d),y=(1.-r*r)/d2/S,x=fract(-2.*w.y/d2/S);
+  vec2 w=v;float r=length(w);if(r>1.03){o=vec4(-20,1,0,0);return;}if(r>.9935){w*=.9935/r;r=.9935;}
+  if(fold>.5&&w.x<0.)w=-w;
+  vec2 d=D0+mul(D1,w),c=dv(N0+mul(N1,w),d);float d2=dot(d,d),y=(1.-r*r)/d2/S,x=fract(-c.y/S);
   vec2 q=exp(-T*y)*vec2(cos(T*x),sin(T*x)),pw=vec2(1,0),s=vec2(1,0),ds=vec2(1,0);
   float lim=min(float(N),15./(T*y)+2.);
-  for(int n=2;n<4000;n++){if(float(n)>lim)break;pw=mul(pw,q);float a=texelFetch(A,ivec2(n&63,n>>6),0).r;s+=a*pw;ds+=float(n)*a*pw;}
-  float L=-T*y+log(length(s)+1e-20)-.5*log(d2),th=T*x+atan(s.y,s.x)-atan(d.y,d.x);
-  vec2 g=-2.*T/S*dv(dv(ds,s),mul(d,d))+dv(vec2(1,0),d);
+  for(int n=2;n<16400;n++){if(float(n)>lim)break;pw=mul(pw,q);float a=texelFetch(A,ivec2(n&63,n>>6),0).r;s+=a*pw;ds+=float(n)*a*pw;}
+  float L=-T*y+log(length(s)+1e-20),th=T*x+atan(s.y,s.x);vec2 k=dv(ds,s);
+  if(a0>0.){vec2 f=vec2(a0,0)+mul(q,s);L=.5*log(dot(f,f)+1e-30);th=atan(f.y,f.x);k=dv(mul(q,ds),f);}
+  vec2 j=J.xy*vec2(1,-1)+mul(J.zw*vec2(1,-1),w);
+  L+=-.5*log(d2)-gain;th+=-atan(d.y,d.x)+hold*atan(j.y,j.x)+phase;
+  vec2 g=-2.*T/S*dv(k,mul(d,d))-dv(D1,d)+hold*dv(J.zw*vec2(1,-1),j);
   o=vec4(L,cos(th),sin(th),min(length(g),6e4));
 }`;
 
 // living glass: cells that drift along the wave, divide and merge
 const glass = `
-vec4 glass(vec2 w,vec4 f,float px,float t,float gm,float cell,float turn){
-  float r2=min(dot(w,w),.99),L=f.x,th=atan(f.z,f.y),gr=max(f.w,1e-4),sz=exp(L)*sqrt(1.-r2)/gm;
+vec4 glass(vec2 w,vec4 f,float px,float t,float cell,float turn,float stiff){
+  float r2=min(dot(w,w),.99),L=f.x+stiff,th=atan(f.z,f.y),gr=max(f.w,1e-4),sz=exp(f.x)*sqrt(1.-r2);
   const float c0=T/8.;
   float lod=clamp(log2(c0/(gr*cell)),0.,5.),j=floor(lod),fr=smoothstep(.35,.98,lod-j),c=c0/exp2(j),wd=max(1.15*px,.0042);
   float Lf=L+t*.085;
@@ -67,8 +72,8 @@ vec4 glass(vec2 w,vec4 f,float px,float t,float gm,float cell,float turn){
 }`;
 
 const shape = `
-uniform sampler2D F;uniform vec2 lean;uniform float curl,gm,shake,relief;
-float amp(vec2 w){float r2=min(dot(w,w),.985);return exp(textureLod(F,w*.5+.5,0.).x)*sqrt(1.-r2)/gm;}
+uniform sampler2D F;uniform vec2 lean;uniform float curl,shake,relief;
+float amp(vec2 w){float r2=min(dot(w,w),.985);return exp(textureLod(F,w*.5+.5,0.).x)*sqrt(1.-r2);}
 vec3 place(vec2 w){float a=amp(w),r2=dot(w,w);vec2 m=mob(w,lean);m=dv(m,vec2(1.-curl*m.x,-curl*m.y));
   return vec3(-m.y,m.x,relief*(sqrt(clamp(a,0.,1.2))-.45)*(1.-r2*r2));}
 `;
@@ -88,16 +93,16 @@ void main(){
   if(b<.5){P.z+=ring(P.xy)*.05-.045*hand.z*exp(-3.*dot(P.xy-hand.xy,P.xy-hand.xy)*4.);}
   P*=swell;vw=w;vp=P;vb=b;gl_Position=VP*vec4(P,1);
 }`;
-export const windowFS = head + common + view + `uniform sampler2D F;uniform float gm,lit,cell;uniform vec3 lamp;
+export const windowFS = head + common + view + `uniform sampler2D F;uniform float lit,cell,hold;uniform vec3 lamp;uniform vec4 J;
 in vec2 vw;in vec3 vp;in float vb;layout(location=0) out vec4 o;` + touch + glass + `
-float am(vec2 w){float r2=min(dot(w,w),.985);return sqrt(exp(textureLod(F,w*.5+.5,0.).x)*sqrt(1.-r2)/gm);}
+float am(vec2 w){float r2=min(dot(w,w),.985);return sqrt(exp(textureLod(F,w*.5+.5,0.).x)*sqrt(1.-r2));}
 void main(){
   float px=max(length(dFdx(vw)),length(dFdy(vw)));
   vec3 n=normalize(cross(dFdx(vp),dFdy(vp)));vec3 V=normalize(eye-vp);if(dot(n,V)<0.)n=-n;
   float e=.012;vec2 g=vec2(am(vw+vec2(e,0))-am(vw-vec2(e,0)),am(vw+vec2(0,e))-am(vw-vec2(0,e)))/(2.*e);
   vec3 s=normalize(n+vec3(g.y,-g.x,0.)*.30);
   float turn=.16*(1.-abs(dot(s,V)));
-  vec4 c=glass(vw,texture(F,vw*.5+.5),px,time,gm,cell,turn);
+  vec2 j=J.xy*vec2(1,-1)+mul(J.zw*vec2(1,-1),vw);vec4 c=glass(vw,texture(F,vw*.5+.5),px,time,cell,turn,hold*.5*log(dot(j,j)));
   vec3 l=normalize(lamp-vp),H=normalize(l+V);
   float fall=1.4/(1.+.55*dot(lamp-vp,lamp-vp)),sp=pow(max(dot(s,H),0.),160.);
   vec3 col=c.rgb*(1.02+1.0*fall)+sp*c.a*vec3(1.,.93,.82)*.75;
@@ -108,7 +113,7 @@ void main(){
 }`;
 
 // one filament for every solution, rooted at its hour on the clock
-export const coronaVS = head + common + view + `uniform vec2 lean;uniform float grow,heard,tip,scale,big,lift,chosen,wrong,glow;uniform vec3 hand;
+export const coronaVS = head + common + view + `uniform vec2 lean;uniform float grow,heard,tip,scale,big,lift,chosen,wrong,glow;uniform vec3 hand;uniform vec4 calm; // the clock being pointed at and the one before it: order, how firmly its filaments are held still
 vec3 part(vec3 p,float k){vec2 d=p.xy-hand.xy;float q=exp(-dot(d,d)*9.)*hand.z*k;p.xy+=normalize(d+1e-4)*q*.17;p.z+=q*.10;return vec3(p.xy*big,p.z*big+lift);}
 in vec2 s;in vec4 a;out vec4 vc;out float vs;out float vt; // a: angle, order, length, count
 void main(){
@@ -117,14 +122,15 @@ void main(){
   float len=a.z*g*(1.+.05*sin(time*.9+se*20.));
   #define PATH(k) vec3((1.004+len*k*(1.-.12*k))*vec2(cos(ph+W(k)),sin(ph+W(k))),(.42*k*k*sin(time*.55+se*30.+ph*2.)+.10*k*sin(time*1.4+se*11.-k*3.))*len*1.6)
   #define W(k) (k*k*.22*sin(time*.62+ph*3.+k*1.8)+k*.055*sin(time*1.9+se*40.-k*5.))*min(len*1.6,1.)
-  vec3 P=part(PATH(k),k),Q=part(PATH((k+.02)),k+.02),D=normalize(Q-P),sd=normalize(cross(D,normalize(eye-P)));
+  float gives=1.-max(calm.y*(1.-step(.5,abs(a.y-calm.x))),calm.w*(1.-step(.5,abs(a.y-calm.z))));
+  vec3 P=part(PATH(k),k*gives),Q=part(PATH((k+.02)),(k+.02)*gives),D=normalize(Q-P),sd=normalize(cross(D,normalize(eye-P)));
   float me=1.-step(.5,abs(a.y-chosen)),flash=max(exp(-abs(heard-a.y)*1.1)*step(a.y,heard+.6),me*(.85+.15*sin(time*6.)));
   float wd=(.0065*(1.-.72*k)+.0016)*(1.+.9*flash)*big;
   float run=pow(.5+.5*sin(k*5.+time*2.1+se*T),10.);
   vec3 col=mix(vec3(.95,.66,.20),pal((a.w>2.5?.80+.19*se:a.w>1.5?.03:.09+.20*se)),smoothstep(.0,.9,k));
   col=mix(col,vec3(1.,.05,.02),me*wrong);
   vc=vec4(col*(.42+1.7*run*(1.-.5*k)+3.2*flash)*g*glow,1);vs=s.y;vt=tip;
-  vec4 p=VP*vec4(tip>.5?part(PATH(1.),1.):P+sd*s.y*wd,1);gl_Position=p;
+  vec4 p=VP*vec4(tip>.5?part(PATH(1.),gives):P+sd*s.y*wd,1);gl_Position=p;
   float want=(.030+.012*a.w+.05*flash)*big*scale/p.w,thin=min(1.,wd*scale/p.w/.7);thin*=thin;if(tip<.5)vc.rgb*=thin;
   if(tip>.5)gl_PointSize=clamp(want,2.,60.)*g;
   if(tip>.5)vc=vec4(mix(pal((a.w>2.5?.80+.19*se:a.w>1.5?.03:.09+.20*se)),vec3(1.,.05,.02),me*wrong)*glow*(1.3+.7*sin(time*1.6+se*50.)+4.*flash)*g*pow(min(1.,want/2.),2.),1);
@@ -138,7 +144,7 @@ export const dustVS = head + common + view + `uniform float clock,morph,scale,ou
 in vec4 a;in float trail;out vec3 vc; // prime, hour, ring, count if a solution (0 if not)
 void main(){
   float sol=step(.5,a.w),r=.20+.0375*a.z,x=a.y/a.x,se=h1(vec3(a.x,a.y,7.));
-  float born=clamp((clock-(a.z<3.5&&a.z>1.5&&a.x==5.?0.:5.2+a.z*.052)-x*.35)*1.7,0.,1.);born=born*born*(3.-2.*born);
+  float born=clamp((clock-(a.x==5.?3.2:5.2+a.z*.052)-x*.35)*1.7,0.,1.);born=born*born*(3.-2.*born);
   float ang=x*T;vec3 P=vec3(sin(ang)*r,cos(ang)*r,.03*sin(ang*3.+time*.8+a.z*.35)*(r)+.10*sin(r*2.6-time*.9)*smoothstep(.3,2.,r));
   P.xy*=.6+.4*born;
   float m=clamp(morph*1.7-.7*a.z/110.,0.,1.);m=m*m*(3.-2.*m);
@@ -156,7 +162,7 @@ export const dustFS = head + `in vec3 vc;out vec4 o;void main(){vec2 q=gl_PointC
   o=vec4(vc*(exp(-r*9.)*1.5+exp(-r*2.2)*.20*(1.-r)),0);}`;
 
 // each count drives one wave
-export const waveVS = head + common + view + `uniform float draw,fold,fade,shift;
+export const waveVS = head + common + view + `uniform float draw,fold,fade,shift,sum;
 in vec2 s;in vec2 a;out vec3 vc;out float vs; // n, strength
 vec3 at(float u){float X=(u-.5)*14.4,n=a.x;return vec3(X,1.55*a.y*exp(-T*n*.018)*cos(T*n*(X/2.398+shift)),-(n-1.)*.30*(1.-fold));}
 void main(){
@@ -165,14 +171,50 @@ void main(){
   float wd=(.006+.012*min(big,1.))*mix(1.,.55,fold)*max(1.,distance(eye,P)*.14);
   vec3 c=pal(fract(a.x*.0173*3.+.02));
   float spark=exp(-pow((fract(u*1.5-time*.22-a.x*.13)-.5)*9.,2.));
-  vc=c*(big>.01?(.55+1.5*spark)*(.55+.45*big):.07)*on*fade*(1.-smoothstep(.40,.5,abs(u-.5)))*mix(1.,.62,fold);
+  vc=c*(big>.01?(.55+1.5*spark)*(.55+.45*big):.07*(1.-.96*fold))*on*fade*(1.-smoothstep(.40,.5,abs(u-.5)))*mix(1.,.62,fold)*mix(1.,.16,sum);
   vs=s.y;gl_Position=VP*vec4(P+sd*s.y*wd,1);
 }`;
 export const waveFS = head + `in vec3 vc;in float vs;out vec4 o;void main(){o=vec4(vc*max(0.,1.-vs*vs),0);}`;
 
+// all sixty waves added up. First one curve, then the same sum at every height, each slice where the glass will be.
+export const sumVS = head + common + view + `uniform float shift,sum,fan,curl,fade,slices;uniform float a[61];in vec2 s;in float i;out vec3 vc;out float vs;
+float hgt;
+vec3 at(float u){
+  float X=(u-.5)*14.4,y=.026*exp(i*.075),f=0.;for(int n=1;n<61;n++)f+=a[n]*exp(-T*float(n)*y)*cos(T*float(n)*(X/2.398+shift));hgt=f;
+  vec2 z=2.*vec2(X,2.398*y-.5),m=dv(z,(1.-curl)*z+vec2(0,2)),z0=2.*vec2(X,2.398*.026-.5),m0=dv(z0,(1.-curl)*z0+vec2(0,2));
+  float k=smoothstep(0.,1.,clamp(fan*2.-i/slices,0.,1.));vec2 lead=mix(vec2(X,0),vec2(-m0.y,m0.x),smoothstep(0.,.6,fan)),P=mix(lead,vec2(-m.y,m.x),i<.5?0.:k);
+  return vec3(P.x,P.y+f*mix(1.18,.13,smoothstep(0.,.7,fan))*sum,.02+.10*f*k*fan);}
+void main(){
+  float u=s.x;vec3 P=at(u);float f=hgt;vec3 D=normalize(at(u+.0004)-P),sd=normalize(cross(D,normalize(eye-P)));
+  float spark=exp(-pow((fract(u*2.-time*.3-i*.037)-.5)*7.,2.)),born=i<.5?1.:smoothstep(0.,.25,clamp(fan*2.-i/slices,0.,1.)),w=mix(.017,.0062,smoothstep(0.,.5,fan));
+  vec3 c=i<.5?mix(vec3(1.,.80,.30),vec3(.80,1.,.35),.5+.5*sin(u*9.-time*.7)):pal(fract(.10+i/slices*.42+.10*f));
+  vc=c*(i<.5?1.7+1.7*spark:(.35+.9*smoothstep(-.4,1.2,f))*(.8+1.5*spark))*born*sum*fade*(1.-smoothstep(.42,.5,abs(u-.5)));vs=s.y;gl_Position=VP*vec4(P+sd*s.y*w,1);
+}`;
+
+// the seams between the copies of the one piece the window is made of
+export const seamVS = head + common + view + shape + `uniform float on;uniform vec4 V;in vec4 a;in vec2 b;out vec4 vc;out float vs,vt; // here and next, side and distance along
+vec2 seen(vec2 w){vec2 c=V.xy*vec2(1,-1),d=V.zw;return dv(mul(c,w)-d,V.xy-mul(d*vec2(1,-1),w));}
+void main(){
+  vec2 w=seen(a.xy);vec3 P=place(w),Q=place(seen(a.zw)),D=normalize(Q-P+1e-6),sd=normalize(cross(D,normalize(eye-P)));float r2=dot(w,w);P.z+=.012;
+  float run=pow(.5+.5*sin(length(a.xy)*9.-time*3.),6.),edge=1.-r2;
+  vc=vec4(vec3(1.,.86,.42)*(1.1+1.8*run)*on*smoothstep(0.,.06,edge),1);vs=b.x;vt=0.;gl_Position=VP*vec4(P+sd*b.x*(.0022+.0075*edge),1);
+}`;
+
+// lights that walk round a clock, clockwise from the top. A coil shows how often one has gone round, ticks mark the hours.
+export const walkVS = head + common + view + `uniform float R,from,to,wid,tip,scale,even,size,coil,ticks;uniform vec3 tint;in vec2 s;out vec4 vc;out float vs,vt;
+void main(){
+  float k=s.x,g=ticks>0.?T*float(gl_VertexID)/ticks:tip>.5?to:mix(from,to,k);bool dot_=ticks>0.||tip>.5;
+  vec4 h=VP*vec4(vec2(sin(g),cos(g))*(R+coil*g+(dot_?0.:s.y*wid)),0.,1);gl_Position=h;vs=s.y;vt=dot_?1.:0.;
+  vc=vec4(tint*(ticks>0.?mix(.22,1.,step(g,to)):dot_?1.:mix(k*k,1.,even)),1);if(dot_)gl_PointSize=clamp(size*scale/h.w,2.,220.);
+}`;
+
+export const walkFS = head + `in vec4 vc;in float vs,vt;out vec4 o;void main(){
+  float a=smoothstep(1.,.35,abs(vs));if(vt>.5){float r=length(gl_PointCoord*2.-1.);a=smoothstep(.27,.21,r)*1.5+(exp(-r*r*26.)*.55+exp(-r*3.2)*.20)*max(0.,1.-r);}
+  o=vec4(vc.rgb*a,0);}`;
+
 // the neighbours: 48 other equations, each with its own window
 export const hallVS = head + common + view + `uniform float open,night,front;
-in vec2 p;in vec4 a;in vec3 b;out vec2 vw;out vec3 vk;out float vo; // position+size, cell x,y, peak
+in vec2 p;in vec4 a;in vec2 b;out vec2 vw,vk;out float vo; // position+size, cell x,y
 void main(){
   float se=fract(a.x*3.17+a.y*5.71),o=clamp(open*2.2-length(a.xy)*.095,0.,1.);o=o*o*(3.-2.*o);
   vec3 z=normalize(vec3(-a.xy*.035+.16*vec2(sin(time*.5+se*20.),cos(time*.43+se*31.)),1.)),x=normalize(cross(vec3(0,1,0),z)),y=cross(z,x);
@@ -180,17 +222,17 @@ void main(){
   vec3 P=a.xyz+vec3(0,0,.18*sin(time*.6+se*50.))+(x*p.x+y*p.y)*k*1.45;
   vw=vec2(p.y,-p.x)*1.45;vk=b;vo=o*max(1.-night,smoothstep(0.,1.4,front-length(a.xy)))*(1.+3.*exp(-pow((front-length(a.xy)-1.)/1.6,2.)));gl_Position=VP*vec4(P,1);
 }`;
-export const hallFS = head + common + view + `uniform sampler2D F;uniform vec2 grid;in vec2 vw;in vec3 vk;in float vo;out vec4 o;` + glass + `
+export const hallFS = head + common + view + `uniform sampler2D F;uniform vec2 grid;in vec2 vw,vk;in float vo;out vec4 o;` + glass + `
 void main(){
   float r=length(vw),px=max(length(dFdx(vw)),length(dFdy(vw)));if(r>1.45||vo<=0.)discard;
   if(r>1.){float an=atan(vw.y,vw.x),h=exp(-(r-1.)*9.)*.30*smoothstep(1.45,1.1,r);o=vec4(vec3(.80,.72,.26)*(h*.7+exp(-abs(r-1.01)*60.)*.7)*vo,0);return;}
-  vec2 uv=(vk.xy+vw*.499+.5)/grid;
-  vec4 c=glass(vw,texture(F,uv),px,time+vk.x*13.+vk.y*31.,vk.z,.27,.62*fract(vk.x*.37+vk.y*.61));
-  o=vec4(c.rgb*2.0*vo+vec3(.8,.8,.35)*smoothstep(.97,1.,r)*.5*vo,1.);
+  vec2 uv=(vk+vw*.499+.5)/grid;
+  vec4 c=glass(vw,texture(F,uv),px,time+vk.x*13.+vk.y*31.,.27,.62*fract(vk.x*.37+vk.y*.61),0.);
+  o=vec4(c.rgb*2.0*vo+vec3(.8,.8,.35)*smoothstep(.97,1.,r)*.5*vo,min(1.,vo*2.));
 }`;
 
 // the sky: one flower per equation, petals set by its counts
-export const starVS = head + common + view + glass + `uniform float front,wake,scale,year,night,mosaic,gm;uniform sampler2D F;uniform vec4 tap;uniform vec3 sel;
+export const starVS = head + common + view + glass + `uniform float front,wake,scale,year,night,mosaic;uniform sampler2D F;uniform vec4 tap;uniform vec3 sel;
 in vec2 p;in vec4 a;in uvec2 sig;in vec2 b;out vec2 q;out vec3 vc;out float vpx,vl;flat out uvec2 vsig; // xyz,size / hue, known
 void main(){
   float r=length(a.xy),se=fract(a.x*7.13+a.y*3.77);
@@ -205,7 +247,7 @@ void main(){
   float tide=.62+.38*pow(.5+.5*sin(r*.33-time*1.0+atan(a.y,a.x)*2.),2.)*2.;
   vec3 c=pal(b.x);
   float mk=clamp(mosaic*1.7-r*.014,0.,1.)*smoothstep(26.,80.,distance(eye,a.xyz));mk=mk*mk*(3.-2.*mk);
-  if(mk>0.){vec2 w=vec2(a.y,-a.x)/49.;vec4 g=glass(w,textureLod(F,w*.5+.5,0.),.011,time,gm,.20,0.);
+  if(mk>0.){vec2 w=vec2(a.y,-a.x)/49.;vec4 g=glass(w,textureLod(F,w*.5+.5,0.),.011,time,.20,0.,0.);
     c=mix(c,g.rgb*2.1+vec3(.005,.015,.012),mk);s*=mix(1.,.82+.55*sqrt(g.a),mk);tide=mix(tide,.95,mk);}
   vc=(c*lit*(2.5*tide+2.2*wv+.5*me)+c*fl*6.5+vec3(1.,.85,.5)*fl*1.5+c*spark*5.+mix(vec3(.02,.17,.13),c*.25,.3)*.42*(1.-lit)*(1.-night))*on;vl=lit;
   vec4 h=VP*vec4(P,1);vpx=s*scale/h.w;gl_Position=h;
